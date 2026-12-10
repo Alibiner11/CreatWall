@@ -23,4 +23,5 @@ jobs:
         with:
           persist-credentials: false
       - run: swift --version
-      - run: swift test --no-parallel
+      # This pixel-sampling test uses a local AppKit window and display.
+      - run: swift test --no-parallel --skip islandToolbarControlsUseMatchingHeightsAndKeepTheirWidths
