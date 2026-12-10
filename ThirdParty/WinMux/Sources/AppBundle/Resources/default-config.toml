@@ -1,0 +1,12 @@
+# CreatWall embedded defaults: no imported bindings, hooks or automatic tiling.
+config-version = 2
+force-tiling = false
+automatically-tile-new-windows = false
+enable-shake-to-toggle-tiling = false
+start-at-login = false
+auto-reload-config = false
+[workspace-sidebar]
+enabled = true
+auto-hide = true
+always-expanded = false
+show-clock = false

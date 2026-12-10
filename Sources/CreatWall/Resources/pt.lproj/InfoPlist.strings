@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "Ao ativar Espelho, a câmera é exibida localmente. Nada é gravado ou enviado.";
+"NSLocationUsageDescription" = "Ao escolher tempo por localização, suas coordenadas são enviadas ao Open-Meteo.";
+"NSLocationWhenInUseUsageDescription" = "Obter o tempo da sua localização atual quando solicitado.";
+"NSCalendarsFullAccessUsageDescription" = "Ao ativar sincronização, ler e gravar o calendário escolhido e as tarefas vinculadas.";
+"NSRemindersFullAccessUsageDescription" = "Ao ativar sincronização, ler e gravar a lista escolhida de lembretes e as tarefas vinculadas.";
+"Save to CreatWall clips" = "Salvar nos recortes do CreatWall";
+
+
+"NSBluetoothAlwaysUsageDescription" = "Quando ativado, o CreatWall lê o estado de ligação Bluetooth e a bateria disponível, sem ligar nem emparelhar dispositivos.";

@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "When you turn on Mirror, preview the camera locally. Nothing is recorded or uploaded.";
+"NSLocationUsageDescription" = "After you choose location weather, obtain your coordinates and send them to Open-Meteo for weather.";
+"NSLocationWhenInUseUsageDescription" = "Retrieve weather for your current location on request.";
+"NSCalendarsFullAccessUsageDescription" = "After you enable sync, read and write the selected calendar and bound task events.";
+"NSRemindersFullAccessUsageDescription" = "After you enable sync, read and write the selected reminder list and bound tasks.";
+"Save to CreatWall clips" = "Save to CreatWall clips";
+
+
+"NSBluetoothAlwaysUsageDescription" = "When enabled, CreatWall reads Bluetooth connection status and available battery levels without connecting or pairing devices.";

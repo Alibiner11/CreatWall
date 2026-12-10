@@ -1,0 +1,178 @@
+import AppKit
+import Common
+import SwiftUI
+
+extension WorkspaceSidebarView {
+    func sidebarContent(expansionProgress: CGFloat) -> some View {
+        let isCompact = expansionProgress < workspaceSidebarRowsRevealProgress
+        let leadingInset = workspaceSidebarOuterLeadingPadding(isCompact: isCompact)
+        let trailingInset = workspaceSidebarOuterTrailingPadding(isCompact: isCompact)
+        let showsMonitorSelector = !isCompact && shouldShowTopFilterBar
+        let projectSwipeDirection = workspaceSidebarProjectSwipeDirection(
+            horizontalTranslation: projectSwipeTranslation,
+            verticalTranslation: 0,
+            minimumDistance: 1,
+        )
+        let activeProjectIndex = projectPagerDisplayIndex
+        let projectSwipeProgress = workspaceSidebarProjectEdgeCreationProgress(
+            currentIndex: activeProjectIndex,
+            projectCount: snapshot.projects.count,
+            direction: projectSwipeDirection,
+            distance: abs(projectSwipeTranslation),
+        )
+        let hasSwipeTarget = projectSwipeDirection.flatMap { direction in
+            workspaceSidebarProjectIndexAfterSwipe(
+                currentIndex: activeProjectIndex,
+                projectCount: snapshot.projects.count,
+                direction: direction,
+            )
+        } != nil
+        let projectSwitchProgress = hasSwipeTarget
+            ? workspaceSidebarProjectSwipeSwitchProgress(distance: abs(projectSwipeTranslation))
+            : 0
+        let visibleWorkspacesByProject = workspaceSidebarVisibleWorkspacesByProject(
+            workspaces: snapshot.workspaces,
+            selectedScopeId: snapshot.selectedMonitorScopeId,
+            focusedMonitorScopeId: snapshot.focusedMonitorScopeId,
+            browsedProjectId: browsedProjectId,
+        )
+        let filteredWorkspacesByProject = workspaceSidebarFilteredWorkspacesByProject(
+            visibleWorkspacesByProject,
+            projects: snapshot.projects,
+            query: searchText,
+        )
+
+        return VStack(alignment: .leading, spacing: 0) {
+            if showsMonitorSelector {
+                projectHeaderSection(
+                    expansionProgress: expansionProgress,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                )
+            }
+
+            if !isCompact, showsMonitorScopeSelector {
+                WorkspaceSidebarMonitorSelector(
+                    scopes: snapshot.monitorScopes,
+                    selectedScopeId: snapshot.selectedMonitorScopeId,
+                    sectionWidth: workspaceSidebarTopSectionWidth(expansionProgress: expansionProgress),
+                    onSelect: { scopeId in
+                        NotificationCenter.default.post(name: workspaceSidebarDismissProjectMenusNotification, object: nil)
+                        finishSidebarSearch(clearText: true)
+                        actions.send(.selectMonitorScope(scopeId))
+                    }
+                )
+                .padding(.leading, leadingInset)
+                .padding(.trailing, trailingInset)
+                .padding(.bottom, workspaceSidebarSectionGap)
+            }
+
+            if !isCompact, !searchText.isEmpty {
+                sidebarSearchSection(
+                    expansionProgress: expansionProgress,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                )
+            }
+
+            projectPagerContent(
+                expansionProgress: expansionProgress,
+                leadingInset: leadingInset,
+                trailingInset: trailingInset,
+                topPadding: showsMonitorSelector ? 0 : snapshot.configuration.topPadding,
+                visibleWorkspacesByProject: filteredWorkspacesByProject,
+                swipeDirection: projectSwipeDirection,
+            )
+            .frame(
+                width: workspaceSidebarContentFrameWidth(expansionProgress: expansionProgress),
+                alignment: .topLeading
+            )
+            .frame(maxHeight: .infinity, alignment: .topLeading)
+
+            if (isSidebarCollapsing && !isCompact) || (isSidebarExpanding && isCompact) {
+                let compactProjectReserveHeight = min(
+                    max(CGFloat(snapshot.projects.count) * workspaceSidebarProjectDotFrameHeight, workspaceSidebarPagerHeight),
+                    workspaceSidebarProjectDotFrameHeight * 5
+                )
+                Color.clear
+                    .frame(height: isCompact ? compactProjectReserveHeight + 8 : workspaceSidebarCollapseReservedProjectPagerHeight)
+            } else {
+                projectPagerSection(
+                    expansionProgress: expansionProgress,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                    swipeDirection: projectSwipeDirection,
+                    switchProgress: projectSwitchProgress,
+                    edgeProgress: projectSwipeProgress,
+                )
+            }
+
+            if snapshot.configuration.showsClock {
+                statusSection(
+                    expansionProgress: expansionProgress,
+                    isCompact: isCompact,
+                    leadingInset: leadingInset,
+                    trailingInset: trailingInset,
+                )
+            }
+
+            Color.clear
+                .frame(height: workspaceSidebarFooterBottomPadding(
+                    showsClock: snapshot.configuration.showsClock,
+                ))
+        }
+        .ignoresSafeArea(.container, edges: [.top, .bottom])
+        .coordinateSpace(name: "workspaceSidebarContent")
+        .onPreferenceChange(WorkspaceSidebarDropTargetPreferenceKey.self) { frames in
+            actions.setDropTargets(frames)
+        }
+        .background {
+            sidebarSurface(in: sidebarShape)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    NotificationCenter.default.post(name: workspaceSidebarDismissProjectMenusNotification, object: nil)
+                }
+        }
+        .environment(\.colorScheme, .dark)
+        .overlay(alignment: .trailing) {
+            Rectangle()
+                .fill(Color.white.opacity(GlassToken.separatorOpacity))
+                .frame(width: 0.5)
+        }
+        .clipShape(sidebarShape)
+        .overlay {
+            sidebarSwipeCaptureOverlay(expansionProgress: expansionProgress)
+        }
+    }
+}
+
+private let workspaceSidebarCollapseReservedProjectPagerHeight = workspaceSidebarPagerHeight + 8
+
+extension WorkspaceSidebarView {
+    var shouldShowTopFilterBar: Bool {
+        !snapshot.projects.isEmpty
+    }
+
+    var showsMonitorScopeSelector: Bool {
+        snapshot.configuration.showMonitorSelector ||
+            snapshot.monitorScopes.contains { $0.id == workspaceSidebarFocusedScopeId }
+    }
+
+    func workspaceSidebarSplitSectionWidth(expansionProgress: CGFloat) -> CGFloat {
+        let sectionWidth = workspaceSidebarSectionWidth(expansionProgress, layout: snapshot.configuration)
+        return (sectionWidth * 2) + workspaceSidebarContentLeadingInset + workspaceSidebarContentTrailingInset
+    }
+
+    func workspaceSidebarContentFrameWidth(expansionProgress: CGFloat) -> CGFloat {
+        guard browsedProjectId != nil else {
+            return max(snapshot.visibleWidth, 0)
+        }
+        return workspaceSidebarSplitSectionWidth(expansionProgress: expansionProgress) +
+            workspaceSidebarContentLeadingInset +
+            workspaceSidebarContentTrailingInset
+    }
+}
+
+// Keep the same 12pt clearance as the sidebar's outer content edges on each
+// side of the hairline, without changing the native panel's expanded width.
+let workspaceSidebarSplitPaneGap: CGFloat = (workspaceSidebarContentLeadingInset * 2) + StrokeToken.hairline

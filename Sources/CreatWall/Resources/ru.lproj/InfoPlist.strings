@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "При включении зеркала камера показывается локально, без записи и передачи.";
+"NSLocationUsageDescription" = "После выбора погоды по местоположению координаты отправляются в Open-Meteo для получения погоды.";
+"NSLocationWhenInUseUsageDescription" = "Получить погоду текущего местоположения по запросу.";
+"NSCalendarsFullAccessUsageDescription" = "После включения синхронизации читать и изменять выбранный календарь и связанные задачи.";
+"NSRemindersFullAccessUsageDescription" = "После включения синхронизации читать и изменять выбранный список напоминаний и связанные задачи.";
+"Save to CreatWall clips" = "Сохранить в выдержки CreatWall";
+
+
+"NSBluetoothAlwaysUsageDescription" = "При включении CreatWall считывает состояние подключения Bluetooth и доступный заряд батареи, не подключая и не создавая пары с устройствами.";

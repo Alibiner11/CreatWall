@@ -1,0 +1,96 @@
+import AppKit
+import Common
+import SwiftUI
+
+// MARK: - Constants
+
+// Fallback when the system window corner radius can't be probed from AppKit (see
+// systemWindowCornerRadius). 16 is the measured unified radius on macOS 27.
+let windowTabPreviewCornerRadius: CGFloat = {
+    if #available(macOS 26.0, *) { return 16 } else { return 12 }
+}()
+let windowTabStripContentHorizontalPadding: CGFloat = 3
+let windowTabStripGroupHandleWidth: CGFloat = 26
+let windowTabStripReservedHandleWidth: CGFloat = 24
+let windowTabStripTrailingGroupDragGutterWidth: CGFloat = 28
+let windowTabStripCornerRadius: CGFloat = RadiusToken.section
+let windowTabStripInnerCornerRadius: CGFloat = 7
+let windowTabStripTabSpacing: CGFloat = 4
+let windowTabStripPreferredTabWidth: CGFloat = 240
+let windowTabStripMinimumTabWidth: CGFloat = 132
+let windowTabStripScrollFadeWidth: CGFloat = 22
+let windowTabStripScrollOriginTolerance: CGFloat = 0.5
+let windowTabStripGroupDragMinimumDistance: CGFloat = 1
+// Keep the native window preview radius large enough for the system's standard corners.
+let windowTabGroupFrameMaxInnerCornerRadius: CGFloat = {
+    if #available(macOS 26.0, *) { return 36 } else { return 22 }
+}()
+let windowTabPillAnimation: Animation = MotionToken.pill
+let windowTabReducedMotionAnimation: Animation = MotionToken.quick
+
+func windowTabStripContentPadding() -> CGFloat {
+    windowTabStripContentHorizontalPadding
+}
+
+func windowTabStripReservedGroupHandleWidth() -> CGFloat {
+    windowTabStripReservedHandleWidth
+}
+
+func windowTabStripScrollViewportWidth(stripWidth: CGFloat) -> CGFloat {
+    max(
+        0,
+        stripWidth
+            - 16
+            - windowTabStripReservedGroupHandleWidth()
+            - windowTabStripTrailingGroupDragGutterWidth
+            - 18,
+    )
+}
+
+func windowTabStripTabWidth(stripWidth: CGFloat, count: Int) -> CGFloat {
+    let count = max(count, 1)
+    let availableWidth = windowTabStripScrollViewportWidth(stripWidth: stripWidth)
+        - (windowTabStripContentHorizontalPadding * 2)
+        - CGFloat(max(count - 1, 0)) * windowTabStripTabSpacing
+    return min(
+        max(availableWidth / CGFloat(count), windowTabStripMinimumTabWidth),
+        windowTabStripPreferredTabWidth
+    )
+}
+
+func windowTabStripAvailableTabsWidth(stripWidth: CGFloat) -> CGFloat {
+    max(
+        0,
+        windowTabStripScrollViewportWidth(stripWidth: stripWidth)
+            - (windowTabStripContentHorizontalPadding * 2),
+    )
+}
+
+func windowTabResolvedScrollFadeWidth(stripWidth: CGFloat) -> CGFloat {
+    min(windowTabStripScrollFadeWidth, max(stripWidth / 5, 0))
+}
+
+func windowTabLeadingScrollFadeWidth(
+    isScrollable: Bool,
+    contentMinX: CGFloat,
+    stripWidth: CGFloat,
+) -> CGFloat {
+    let firstTabMinX = contentMinX + windowTabStripContentHorizontalPadding
+    guard isScrollable, firstTabMinX < -windowTabStripScrollOriginTolerance else { return 0 }
+    return windowTabResolvedScrollFadeWidth(stripWidth: stripWidth)
+}
+
+func windowTabTrailingScrollFadeWidth(
+    isScrollable: Bool,
+    contentMaxX: CGFloat,
+    viewportWidth: CGFloat,
+    stripWidth: CGFloat,
+) -> CGFloat {
+    let lastTabMaxX = contentMaxX - windowTabStripContentHorizontalPadding
+    guard isScrollable, lastTabMaxX > viewportWidth + windowTabStripScrollOriginTolerance else { return 0 }
+    return windowTabResolvedScrollFadeWidth(stripWidth: stripWidth)
+}
+
+// MARK: - Tab Strip View (manages reorder drag state for all tabs)
+
+let tabReorderVerticalEscapeThreshold: CGFloat = 18

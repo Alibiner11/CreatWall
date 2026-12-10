@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "Al activar Espejo, la cámara se previsualiza localmente. No se graba ni envía.";
+"NSLocationUsageDescription" = "Al elegir tiempo por ubicación, tus coordenadas se envían a Open-Meteo.";
+"NSLocationWhenInUseUsageDescription" = "Obtener el tiempo de tu ubicación actual cuando lo solicites.";
+"NSCalendarsFullAccessUsageDescription" = "Al activar sincronización, leer y escribir el calendario elegido y las tareas vinculadas.";
+"NSRemindersFullAccessUsageDescription" = "Al activar sincronización, leer y escribir la lista elegida de recordatorios y las tareas vinculadas.";
+"Save to CreatWall clips" = "Guardar en recortes de CreatWall";
+
+
+"NSBluetoothAlwaysUsageDescription" = "Al activarse, CreatWall lee el estado de conexión Bluetooth y la batería disponible sin conectar ni enlazar dispositivos.";

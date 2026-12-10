@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "Le miroir affiche la caméra localement quand vous l’activez. Aucun enregistrement ni envoi.";
+"NSLocationUsageDescription" = "Après choix de la météo locale, vos coordonnées sont envoyées à Open-Meteo pour la météo.";
+"NSLocationWhenInUseUsageDescription" = "Obtenir à votre demande la météo de votre position actuelle.";
+"NSCalendarsFullAccessUsageDescription" = "Après activation de la synchro, lire et écrire le calendrier choisi et les tâches liées.";
+"NSRemindersFullAccessUsageDescription" = "Après activation de la synchro, lire et écrire la liste de rappels choisie et les tâches liées.";
+"Save to CreatWall clips" = "Enregistrer dans les extraits CreatWall";
+
+
+"NSBluetoothAlwaysUsageDescription" = "Si activé, CreatWall lit l’état de connexion Bluetooth et le niveau de batterie disponible, sans connecter ni jumeler d’appareils.";

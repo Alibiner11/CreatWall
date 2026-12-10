@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "عند تشغيل المرآة تُعرض الكاميرا محليًا، دون تسجيل أو رفع.";
+"NSLocationUsageDescription" = "بعد اختيار طقس الموقع، تُجلب إحداثياتك وتُرسل إلى Open-Meteo للحصول على الطقس.";
+"NSLocationWhenInUseUsageDescription" = "جلب طقس موقعك الحالي عند الطلب.";
+"NSCalendarsFullAccessUsageDescription" = "بعد تفعيل المزامنة، قراءة التقويم المحدد وأحداث المهام المرتبطة والكتابة إليها.";
+"NSRemindersFullAccessUsageDescription" = "بعد تفعيل المزامنة، قراءة قائمة التذكيرات المحددة والمهام المرتبطة والكتابة إليها.";
+"Save to CreatWall clips" = "حفظ في مقتطفات CreatWall";
+
+
+"NSBluetoothAlwaysUsageDescription" = "عند التفعيل، يقرأ CreatWall حالة اتصال Bluetooth ومستويات البطارية المتاحة دون الاتصال بالأجهزة أو إقرانها.";

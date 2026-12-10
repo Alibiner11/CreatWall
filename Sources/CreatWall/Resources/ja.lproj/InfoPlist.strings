@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "ミラーを有効にしたときにカメラをローカル表示します。録画やアップロードはしません。";
+"NSLocationUsageDescription" = "現在地の天気を選択すると、座標を取得してOpen-Meteoへ天気検索のため送信します。";
+"NSLocationWhenInUseUsageDescription" = "操作時に現在地の天気を取得します。";
+"NSCalendarsFullAccessUsageDescription" = "同期を有効にした後、選択したカレンダーと関連タスクの予定を読み書きします。";
+"NSRemindersFullAccessUsageDescription" = "同期を有効にした後、選択したリマインダーリストと関連タスクを読み書きします。";
+"Save to CreatWall clips" = "CreatWallクリップに保存";
+
+
+"NSBluetoothAlwaysUsageDescription" = "有効にするとBluetoothの接続状態と利用可能なバッテリー残量を読み取ります。デバイスの接続やペアリングは行いません。";

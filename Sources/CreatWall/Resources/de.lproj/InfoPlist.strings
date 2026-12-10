@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "Nach Aktivierung zeigt der Spiegel die Kamera lokal. Keine Aufnahme oder Übertragung.";
+"NSLocationUsageDescription" = "Nach Wahl des Standortwetters werden Ihre Koordinaten für das Wetter an Open-Meteo gesendet.";
+"NSLocationWhenInUseUsageDescription" = "Auf Wunsch Wetter am aktuellen Standort abrufen.";
+"NSCalendarsFullAccessUsageDescription" = "Nach Aktivierung der Synchronisierung gewählten Kalender und verknüpfte Aufgaben lesen und schreiben.";
+"NSRemindersFullAccessUsageDescription" = "Nach Aktivierung der Synchronisierung gewählte Erinnerungsliste und verknüpfte Aufgaben lesen und schreiben.";
+"Save to CreatWall clips" = "In CreatWall-Auszügen speichern";
+
+
+"NSBluetoothAlwaysUsageDescription" = "Wenn aktiviert, liest CreatWall den Bluetooth-Verbindungsstatus und verfügbare Batteriestände, ohne Geräte zu verbinden oder zu koppeln.";

@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "거울을 켤 때 카메라 영상을 기기에서만 표시합니다. 녹화하거나 업로드하지 않습니다.";
+"NSLocationUsageDescription" = "위치 날씨를 선택하면 좌표를 가져와 날씨 조회를 위해 Open-Meteo로 보냅니다.";
+"NSLocationWhenInUseUsageDescription" = "요청 시 현재 위치의 날씨를 조회합니다.";
+"NSCalendarsFullAccessUsageDescription" = "동기화를 켠 후 선택한 캘린더와 연결된 작업 일정을 읽고 씁니다.";
+"NSRemindersFullAccessUsageDescription" = "동기화를 켠 후 선택한 미리 알림 목록과 연결된 작업을 읽고 씁니다.";
+"Save to CreatWall clips" = "CreatWall 스크랩에 저장";
+
+
+"NSBluetoothAlwaysUsageDescription" = "활성화하면 Bluetooth 연결 상태와 사용 가능한 배터리 잔량을 읽습니다. 기기에 연결하거나 페어링하지 않습니다.";

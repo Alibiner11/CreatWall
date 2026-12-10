@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "主動開啓鏡子時在本機預覽攝影機畫面，不錄制、不上傳。";
+"NSLocationUsageDescription" = "在你選擇定位天氣後獲取位置，併發送給 Open-Meteo 查詢天氣。";
+"NSLocationWhenInUseUsageDescription" = "主動查詢當前位置天氣。";
+"NSCalendarsFullAccessUsageDescription" = "在你啓用同步後，讀寫所選日曆及已綁定的待辦事件。";
+"NSRemindersFullAccessUsageDescription" = "在你啓用同步後，讀寫所選提醒列表及已綁定的待辦。";
+"Save to CreatWall clips" = "保存到 CreatWall 摘錄";
+
+
+"NSBluetoothAlwaysUsageDescription" = "開啟藍牙狀態後，CreatWall 讀取裝置連線狀態及裝置提供的電量，不主動連線或配對裝置。";

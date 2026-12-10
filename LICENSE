@@ -1,0 +1,57 @@
+CreatWall Noncommercial License
+Version 1.0
+
+Copyright (c) 2026 CreatWall copyright holders.
+
+1. Scope
+
+This license covers the original CreatWall source code and accompanying
+project materials that the CreatWall maintainer owns or is authorized to
+license. Third-party code, adapted portions, and assets remain subject to
+their applicable terms. See THIRD_PARTY_NOTICES.md. No permission is
+granted for third-party artwork shown in documentation screenshots.
+
+2. Noncommercial grant
+
+Subject to these terms, you may copy, build, run, study, and modify the
+covered materials solely for noncommercial purposes. You may share the
+materials and your modifications solely for noncommercial purposes if
+you preserve copyright, attribution, and license notices, include a copy
+of this license, and identify your changes. You may not offer the
+covered materials or your modifications under terms that authorize
+commercial use. Each recipient receives the same license directly from
+the applicable licensor.
+
+3. Commercial use requires prior written permission
+
+You must obtain a separate written commercial license from the CreatWall
+maintainer, reachable through https://github.com/Alibiner11/CreatWall,
+before making any commercial use of the covered materials or works
+derived from them. Commercial use means use primarily directed toward
+commercial advantage, monetary compensation, or a business purpose.
+Examples include internal business operations, paid client work,
+incorporation into a commercial product or service, and monetized
+hosting, distribution, or sublicensing. This applies whether or not
+money is charged for the software itself. Public access and submitting
+a licensing inquiry do not grant commercial permission.
+
+4. Rights reserved
+
+All rights outside this license are reserved. This license grants no
+trademark rights or right to imply endorsement. It does not limit any
+rights you have independently under applicable law, a separate license,
+or GitHub's terms for viewing and forking public repositories on GitHub.
+
+5. Termination
+
+Your permissions under this license end automatically if you breach its
+terms. Reinstatement requires written permission from the licensor.
+
+6. No warranty
+
+THE COVERED MATERIALS ARE PROVIDED AS IS, WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING WARRANTIES OF MERCHANTABILITY, FITNESS FOR
+A PARTICULAR PURPOSE, AND NON-INFRINGEMENT. TO THE MAXIMUM EXTENT
+PERMITTED BY APPLICABLE LAW, NO COPYRIGHT HOLDER OR CONTRIBUTOR IS LIABLE
+FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM THE MATERIALS OR
+THEIR USE.

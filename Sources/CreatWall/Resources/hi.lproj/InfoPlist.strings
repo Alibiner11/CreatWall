@@ -1,0 +1,9 @@
+"NSCameraUsageDescription" = "आईना चालू करने पर कैमरा स्थानीय रूप से दिखता है। रिकॉर्ड या अपलोड नहीं होता।";
+"NSLocationUsageDescription" = "स्थान का मौसम चुनने पर निर्देशांक लेकर मौसम के लिए Open-Meteo को भेजे जाते हैं।";
+"NSLocationWhenInUseUsageDescription" = "अनुरोध पर वर्तमान स्थान का मौसम पाएँ।";
+"NSCalendarsFullAccessUsageDescription" = "सिंक चालू करने के बाद चुने कैलेंडर और जुड़े कार्य ईवेंट पढ़ें और लिखें।";
+"NSRemindersFullAccessUsageDescription" = "सिंक चालू करने के बाद चुनी रिमाइंडर सूची और जुड़े कार्य पढ़ें और लिखें।";
+"Save to CreatWall clips" = "CreatWall अंशों में सहेजें";
+
+
+"NSBluetoothAlwaysUsageDescription" = "चालू होने पर CreatWall Bluetooth कनेक्शन की स्थिति और उपलब्ध बैटरी स्तर पढ़ता है। यह डिवाइस कनेक्ट या पेयर नहीं करता।";

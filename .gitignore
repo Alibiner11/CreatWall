@@ -1,0 +1,10 @@
+.build/
+dist/
+.swiftpm/
+.DS_Store
+/work/
+
+# Xcode user state and machine-local dependency mirrors
+xcuserdata/
+*.xcuserstate
+CreatWall.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/configuration/
