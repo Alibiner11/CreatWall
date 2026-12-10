@@ -174,14 +174,14 @@ public final class WinMuxHostPreferences: ObservableObject {
         do {
             let source = try sourceText()
             let candidate = try validated(source)
-            let notation = shortcut.flatMap { notation(from: $0) }
-            if shortcut != nil, notation == nil { throw failure("不支持此快捷键。") }
-            if let notation,
-               let existing = candidate.modes[mainModeId]?.bindings.values.first(where: { $0.descriptionWithKeyNotation == notation }),
+            let shortcutNotation = shortcut.flatMap { notation(from: $0) }
+            if shortcut != nil, shortcutNotation == nil { throw failure("不支持此快捷键。") }
+            if let shortcutNotation,
+               let existing = candidate.modes[mainModeId]?.bindings.values.first(where: { $0.descriptionWithKeyNotation == shortcutNotation }),
                existing.commands.prettyDescription != action.command {
                 throw failure("此快捷键已分配给其他窗口操作。")
             }
-            let assignments = notation.map { [$0: action.command] } ?? [:]
+            let assignments = shortcutNotation.map { [$0: action.command] } ?? [:]
             let updated = updateModeBindingConfig(in: source, managedCommands: [action.command], assignments: assignments)
             _ = await save(updated)
         } catch { self.error = error.localizedDescription }
