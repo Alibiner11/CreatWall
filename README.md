@@ -25,7 +25,7 @@ The screenshots show the Simplified Chinese interface. Third-party apps, website
 
 ## Build from source
 
-Use macOS 15 or later and a macOS SDK with Swift 6.2 or later, such as the toolchain included with Xcode 26.
+CreatWall targets macOS 15 or later. Build and test with the Xcode 27 toolchain used by CI.
 
 ```sh
 git clone https://github.com/Alibiner11/CreatWall.git
