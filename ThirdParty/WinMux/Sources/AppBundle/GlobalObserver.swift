@@ -76,6 +76,9 @@ enum GlobalObserver {
         let modifierFlags = event.modifierFlags
         runOnMainActor {
             noteTapBindingFlagsChanged(keyCode: keyCode, modifierFlags: modifierFlags)
+            WindowMouseInteractionDriver.shared.armCapturedWindowDragIfNeeded(
+                modifiers: CGEventFlags(rawValue: UInt64(modifierFlags.rawValue))
+            )
         }
     }
 
@@ -93,6 +96,7 @@ enum GlobalObserver {
                     Task { @MainActor in await driver.capturePendingResizeCandidate() }
                 } else {
                     driver.captureFreeMoveStart(at: point)
+                    driver.armCapturedWindowDragIfNeeded(modifiers: currentSessionModifierFlags())
                 }
             }
             WorkspaceSidebarPanel.trapCursorForVisiblePanelsIfNeeded()
@@ -171,9 +175,13 @@ enum GlobalObserver {
             runOnMainActor {
                 MousePointerTracker.shared.note(point: point, timestamp: timestamp)
                 let driver = WindowMouseInteractionDriver.shared
-                if isLeftMouseButtonDown, driver.trackCapturedNativeTabGroupDrag(), driver.moveSession == nil {
-                    // Pointer events can lead the first WindowServer position.
-                    driver.startDisplayLoop()
+                if isLeftMouseButtonDown, driver.moveSession == nil {
+                    if driver.trackCapturedNativeTabGroupDrag() {
+                        // Pointer events can lead the first WindowServer position.
+                        driver.startDisplayLoop()
+                    } else {
+                        driver.armCapturedWindowDragIfNeeded(modifiers: currentSessionModifierFlags())
+                    }
                 }
                 WorkspaceSidebarPanel.trapCursorForVisiblePanelsIfNeeded()
                 refreshPendingWindowDragIntentFromGlobalMouseDrag()

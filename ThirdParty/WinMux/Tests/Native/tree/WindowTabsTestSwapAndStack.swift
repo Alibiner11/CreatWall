@@ -413,6 +413,26 @@ import XCTest
     }
 
     @MainActor
+    func testEmbeddedSplitStaysInsideSelectedNestedTile() {
+        setUpWorkspacesForTests()
+        let original = config
+        defer { config = original }
+        config = embeddedConfiguration(config)
+        config.forceTiling = true
+        let root = focus.workspace.rootTilingContainer
+        let column = TilingContainer.newVTiles(parent: root, adaptiveWeight: WEIGHT_AUTO)
+        let target = TestWindow.new(id: 1, parent: column)
+        _ = TestWindow.new(id: 2, parent: column)
+        _ = TestWindow.new(id: 3, parent: root)
+        let source = TestWindow.new(id: 4, parent: root)
+        XCTAssertTrue(applyWindowStackSplitDragIntent(
+            sourceWindow: source, sourceSubject: .window, targetWindow: target, position: .right))
+        assertEquals(root.layoutDescription, .h_tiles([
+            .v_tiles([.h_tiles([.window(1), .window(4)]), .window(2)]), .window(3),
+        ]))
+    }
+
+    @MainActor
     func testApplyWindowStackSplitDragIntentUsesExistingHorizontalAncestorForNestedTargetBranch() {
         setUpWorkspacesForTests()
         let workspace = Workspace.get(byName: "tabs")

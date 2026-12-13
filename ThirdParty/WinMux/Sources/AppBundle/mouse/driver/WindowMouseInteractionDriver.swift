@@ -64,8 +64,16 @@ final class WindowMouseInteractionDriver {
     var shakeGesture: WindowShakeGestureRecognizer?
     var didToggleLayoutWithShake = false
     private var freeMoveStart: FreeWindowPlacementSurface?
+    private var freePressPoint: CGPoint?
     private var capturedTabGroup: (group: TilingContainer, workspace: Workspace)?
     private var freeResizeWindowId: UInt32?
+    private var sawNativeTilingPreview = false
+    private var optionDragTap: CFMachPort?
+    private var optionDragSource: CFRunLoopSource?
+    private var filteredOptionDrag = false
+    // nil until the first installation attempt. If unavailable, do not retry on every display frame.
+    private var nativeTilingPids: Set<pid_t>?
+    private var dragHitRegions: [(id: UInt32, frame: Rect)] = []
     private(set) var interactionGeneration: UInt64 = 0
     private var resettingGeneration: UInt64?
     var isResettingMouseInteraction: Bool { resettingGeneration == interactionGeneration }
@@ -85,12 +93,16 @@ extension WindowMouseInteractionDriver {
             finishAfterMissedMouseUpIfNeeded()
             return
         }
+        // A native title-bar drag can run without delivering each drag event to NSEvent monitors.
+        if resizeSession == nil { noteCurrentMousePointerSample() }
         if moveSession == nil, resizeSession == nil {
-            if !trackCapturedNativeTabGroupDrag() { DisplayRefreshDriver.shared.remove(owner: self) }
+            if !trackCapturedNativeTabGroupDrag() && !trackCapturedFreeWindowDrag() {
+                DisplayRefreshDriver.shared.remove(owner: self)
+            }
             return
         }
-        renderMoveFrame(force: false)
-        sampleResizeFrame(force: false)
+        if moveSession != nil { renderMoveFrame(force: false) }
+        if resizeSession != nil { sampleResizeFrame(force: false) }
     }
 
     func finishAfterMissedMouseUpIfNeeded() {
@@ -106,7 +118,7 @@ extension WindowMouseInteractionDriver {
         DisplayRefreshDriver.shared.remove(owner: self)
         let generation = interactionGeneration
         let releasePoint = mouseLocation
-        let releaseModifiers = currentSessionModifierFlags()
+        let releaseModifiers = moveModifiers
         Task { @MainActor in
             try? await resetManipulatedWithMouseIfPossible(
                 generation: generation, releasePoint: releasePoint, releaseModifiers: releaseModifiers
@@ -128,11 +140,17 @@ extension WindowMouseInteractionDriver {
     func beginMouseUpReset(generation: UInt64) -> Bool {
         guard generation == interactionGeneration, resettingGeneration != generation else { return false }
         resettingGeneration = generation
+        // Do not keep a synchronous input tap installed while waiting for AX or native tiling.
+        // Preserve the last sample's disposition until the release is committed.
+        removeOptionDragTap()
         return true
     }
 
     private func advanceInteractionGeneration() {
+        removeOptionDragTap()
+        filteredOptionDrag = false
         interactionGeneration &+= 1
+        sawNativeTilingPreview = false
         isMouseUpResetScheduled = false
         resettingGeneration = nil
     }
@@ -167,8 +185,28 @@ extension WindowMouseInteractionDriver {
             clearPendingWindowDragIntent()
             return
         }
-        // The WindowServer bounds can lag a native resize immediately followed by release.
-        let actualFrame = try? await source.getAxRect()
+        // macOS may start animating its own tile before AX returns the mouse-up frame.
+        // Freeze the user's drop now. The apply step rechecks the exact target and workspace.
+        renderMoveFrame(force: true, mouseLocation: releasePoint, modifiers: modifiers)
+        WindowDropIntentOverlayPanelController.shared.hide()
+        // WindowManager can leave fading preview surfaces even after it has stopped
+        // tiling. The final drag sample, not that animation, determines who owns the drop.
+        let nativePreview = needsNativeTileHandoff && pendingWindowDragIntent?.sourceWindowId == session.windowId &&
+            pendingWindowDragIntent?.freeTargetWorkspaceId != nil && config.windowDragLayoutTrigger.allowsLayout(with: modifiers)
+        if nativePreview {
+            guard await waitForNativeTile(source, generation: generation) else {
+                if interactionGeneration == generation { clearPendingWindowDragIntent() }
+                return
+            }
+        }
+        // A confirmed title drag can commit directly from the composited frame, before
+        // another click starts a new gesture. Edge resizes still require authoritative AX size.
+        let actualFrame: Rect?
+        if filteredOptionDrag, isCapturedTitleDrag(source), pendingWindowDragIntent?.freeTargetWorkspaceId != nil {
+            actualFrame = onScreenWindowServerFrame(of: source)
+        } else {
+            actualFrame = try? await source.getAxRect()
+        }
         guard interactionGeneration == generation else { return }
         guard !config.forceTiling, moveSession == session, getCurrentMouseManipulationKind() == .move,
               currentlyManipulatedWithMouseWindowId == session.windowId,
@@ -176,15 +214,110 @@ extension WindowMouseInteractionDriver {
               workspace.isVisible, source.participatesInWorkspaceFocus, !source.isHiddenInCorner,
               source.nearestWindowTabGroup?.usesWindowTabBehavior != true,
               let anchor = draggedWindowAnchorRect(for: session.windowId), let actualFrame,
-              abs(anchor.width - actualFrame.width) <= 1, abs(anchor.height - actualFrame.height) <= 1
+              nativePreview || isCapturedTitleDrag(source) ||
+                  (abs(anchor.width - actualFrame.width) <= 1 && abs(anchor.height - actualFrame.height) <= 1)
         else {
             clearPendingWindowDragIntent()
             return
         }
-        renderMoveFrame(force: true, mouseLocation: releasePoint, modifiers: modifiers)
         if debugPendingWindowDragIntentSummary() == nil {
             rebindNaturallyMovedFreeWindow(source, frame: actualFrame)
         }
+    }
+
+    func noteNativeTilingPreview() {
+        sawNativeTilingPreview = true
+    }
+
+    // Install only once a managed window actually moves. WindowManager otherwise
+    // starts a second tile animation. Never intercept clicks or keyboard events.
+    func updateOptionDragTargets(sourceId: UInt32, windows: [[String: Any]]) {
+        guard !isResettingMouseInteraction, !config.allowsWindowGrouping,
+              config.windowDragLayoutTrigger == .option, moveSession?.windowId == sourceId,
+              moveSession?.usesFreePlacement == true else { return }
+        if nativeTilingPids == nil {
+            guard !serverArgs.isReadOnly else { return }
+            nativeTilingPids = Set(NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager")
+                .map(\.processIdentifier))
+            if !isUnitTest && isLeftMouseButtonDown { installOptionDragTap() }
+        }
+        dragHitRegions = freeDragHitRegions(from: windows, excluding: sourceId, systemPids: nativeTilingPids ?? [])
+    }
+
+    private func installOptionDragTap() {
+        guard let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+            eventsOfInterest: 1 << CGEventType.leftMouseDragged.rawValue,
+            callback: { _, type, event, _ in
+                if type == .leftMouseDragged {
+                    nonisolated(unsafe) let drag = event
+                    MainActor.assumeIsolated { WindowMouseInteractionDriver.shared.filterOptionDrag(drag) }
+                } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    MainActor.assumeIsolated { WindowMouseInteractionDriver.shared.filteredOptionDrag = false }
+                }
+                return Unmanaged.passUnretained(event)
+            }, userInfo: nil
+        ), let source = CFMachPortCreateRunLoopSource(nil, tap, 0) else { return }
+        optionDragTap = tap
+        optionDragSource = source
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    var needsNativeTileHandoff: Bool { sawNativeTilingPreview && !filteredOptionDrag }
+
+    func filterOptionDrag(_ event: CGEvent) {
+        guard event.type == .leftMouseDragged, !isResettingMouseInteraction else { return }
+        filteredOptionDrag = false
+        guard config.windowDragLayoutTrigger == .option,
+              config.windowDragLayoutTrigger.allowsLayout(with: event.flags),
+              RunSessionGuard.isServerEnabled != nil,
+              let session = moveSession, session.usesFreePlacement,
+              currentlyManipulatedWithMouseWindowId == session.windowId, !config.forceTiling else { return }
+        let point = event.location
+        // Monitor.activeWorkspace can rearrange viewports on a display change. The tap
+        // must pass the event through if no workspace is currently assigned.
+        guard let first = dragHitRegions.first(where: { $0.frame.contains(point) }),
+              let monitor = monitors.first(where: { $0.rect.contains(point) }),
+              let workspaceId = winMuxWorkspaceState.monitorViewportsById[MonitorViewportId(monitor)]?.activeWorkspaceId,
+              let workspace = winMuxWorkspaceState.workspaceById[workspaceId],
+              eligibleFreeDropWindow(first.id, in: workspace) != nil,
+              WorkspaceSidebarPanel.panel(containing: point) == nil else { return }
+        event.flags.remove(.maskAlternate)
+        filteredOptionDrag = true
+    }
+
+    // The session flags reflect the filtered sample. Read the original device state
+    // until release, so letting go of Option still cancels the drop immediately.
+    private var moveModifiers: CGEventFlags {
+        filteredOptionDrag ? CGEventSource.flagsState(.hidSystemState) : currentSessionModifierFlags()
+    }
+
+    private func removeOptionDragTap() {
+        if let optionDragTap { CFMachPortInvalidate(optionDragTap) }
+        if let optionDragSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), optionDragSource, .commonModes) }
+        optionDragTap = nil
+        optionDragSource = nil
+        dragHitRegions = []
+        nativeTilingPids = nil
+    }
+
+    private func waitForNativeTile(_ window: Window, generation: UInt64) async -> Bool {
+        // WindowManager reasserts its snapped frame after the visible animation
+        // (observed at 620 ms even though the bounds stopped changing at 350 ms).
+        let handoff = ContinuousClock.now + .milliseconds(720)
+        var previous = onScreenWindowServerFrame(of: window)
+        var stableSamples = 0
+        for _ in 0..<25 {
+            do { try await Task.sleep(for: .milliseconds(40)) } catch { return false }
+            guard interactionGeneration == generation, !isLeftMouseButtonDown,
+                  RunSessionGuard.isServerEnabled != nil, Window.get(byId: window.windowId) === window,
+                  let frame = onScreenWindowServerFrame(of: window) else { return false }
+            stableSamples = frame == previous ? stableSamples + 1 : 0
+            if stableSamples >= 3 && ContinuousClock.now >= handoff { return true }
+            previous = frame
+        }
+        return false
     }
 
     func stop() {
@@ -197,6 +330,7 @@ extension WindowMouseInteractionDriver {
         dragSourcePreviewState = nil
         pendingResizeCandidate = nil
         freeMoveStart = nil
+        freePressPoint = nil
         capturedTabGroup = nil
         freeResizeWindowId = nil
         shakeGesture = nil
@@ -267,7 +401,7 @@ extension WindowMouseInteractionDriver {
 }
 
 extension WindowMouseInteractionDriver {
-    func renderMoveFrame(force: Bool, mouseLocation: CGPoint? = nil, modifiers: CGEventFlags = currentSessionModifierFlags()) {
+    func renderMoveFrame(force: Bool, mouseLocation: CGPoint? = nil, modifiers: CGEventFlags? = nil) {
         guard let session = moveSession else { return }
         guard (isLeftMouseButtonDown || force), getCurrentMouseManipulationKind() == .move else { return }
         guard !isResettingMouseInteraction || force else { return }
@@ -310,7 +444,7 @@ extension WindowMouseInteractionDriver {
         )
         guard shouldProcess else { return }
 
-        renderManagedMoveFrame(sourceWindow: sourceWindow, mouseLocation: mouse, session: session, modifiers: modifiers)
+        renderManagedMoveFrame(sourceWindow: sourceWindow, mouseLocation: mouse, session: session, modifiers: modifiers ?? moveModifiers)
     }
 
     func renderManagedMoveFrame(sourceWindow: Window, mouseLocation: CGPoint, session: MoveSession, modifiers: CGEventFlags) {
@@ -320,6 +454,10 @@ extension WindowMouseInteractionDriver {
                 moveFloatingWindowWithMouse(sourceWindow)
             }
             return
+        }
+        if session.usesFreePlacement && !isResettingMouseInteraction &&
+            !config.windowDragLayoutTrigger.allowsLayout(with: modifiers) {
+            dragHitRegions = []
         }
         if WorkspaceSidebarPanel.panel(containing: mouseLocation) != nil {
             _ = updatePendingWindowDragIntent(
@@ -731,11 +869,45 @@ extension WindowMouseInteractionDriver {
         advanceInteractionGeneration()
         freeResizeWindowId = nil
         freeMoveStart = freeWindowPlacementSurface(at: point, in: point.monitorApproximation.activeWorkspace)
+        freePressPoint = freeMoveStart == nil ? nil : point
         capturedTabGroup = nil
         if let window = freeMoveStart?.window, let group = window.nearestWindowTabGroup,
            group.showsWindowTabs, group.tabActiveWindow === window, let workspace = window.nodeWorkspace {
             capturedTabGroup = (group, workspace)
         }
+    }
+
+    func armCapturedWindowDragIfNeeded(modifiers: CGEventFlags) {
+        guard !config.forceTiling, isLeftMouseButtonDown, freeMoveStart != nil, capturedTabGroup == nil,
+              RunSessionGuard.isServerEnabled != nil, getCurrentMouseManipulationKind() == .none,
+              config.windowDragLayoutTrigger.allowsLayout(with: modifiers) else { return }
+        startDisplayLoop()
+    }
+
+    // Confirm movement of the exact window pressed, independently of AX focus/notification timing.
+    // Pointer motion alone (e.g. selecting text) never starts a window move.
+    func trackCapturedFreeWindowDrag(
+        modifiers: CGEventFlags = currentSessionModifierFlags(),
+        isLeftButtonDown: Bool = isLeftMouseButtonDown
+    ) -> Bool {
+        guard isLeftButtonDown, !config.forceTiling, getCurrentMouseManipulationKind() == .none,
+              config.windowDragLayoutTrigger.allowsLayout(with: modifiers),
+              RunSessionGuard.isServerEnabled != nil, capturedTabGroup == nil,
+              let start = freeMoveStart, let press = freePressPoint,
+              Window.get(byId: start.window.windowId) === start.window,
+              !isResizingFreeWindow(start.window), start.window.participatesInWorkspaceFocus,
+              !start.window.isHiddenInCorner, start.window.nodeWorkspace?.isVisible == true,
+              start.window.nearestWindowTabGroup?.usesWindowTabBehavior != true
+        else { return false }
+        let point = MousePointerTracker.shared.currentSample.point
+        guard point != press else { return true }
+        guard let frame = onScreenWindowServerFrame(of: start.window) else { return false }
+        guard frame.size == start.frame.size || isCapturedTitleDrag(start.window) else {
+            noteFreeWindowResize(start.window, isLeftButtonDown: true)
+            return false
+        }
+        guard frame.topLeftCorner != start.frame.topLeftCorner else { return true }
+        return startFreeWindowMove(start.window, fallbackAnchor: start.frame, isLeftButtonDown: isLeftButtonDown)
     }
 
     func trackCapturedNativeTabGroupDrag(observedWindow: Window? = nil) -> Bool {
@@ -781,11 +953,12 @@ extension WindowMouseInteractionDriver {
         let original = freeMoveStart?.window === window ? freeMoveStart?.frame : nil
         guard freeResizeWindowId != window.windowId, isLeftButtonDown,
               let workspace = window.nodeWorkspace, workspace.isVisible, !window.isHiddenInCorner,
-              let anchor = original ?? fallbackAnchor
+              let anchor = original ?? fallbackAnchor ?? onScreenWindowServerFrame(of: window)
         else { return false }
         _ = beginWindowMoveWithMouseSessionIfNeeded(
             windowId: window.windowId, subject: .window, detachOrigin: .window, startedInSidebar: false,
-            anchorRect: anchor, refreshActualRects: true
+            // Embedded free drops resolve live WindowServer frames, not the AX tab geometry cache.
+            anchorRect: anchor, refreshActualRects: config.allowsWindowGrouping
         )
         startMove(windowId: window.windowId, subject: .window, detachOrigin: .window,
                   startedInSidebar: false, freeSourceWorkspaceId: workspace.id, freeSwapAnchor: original)
@@ -800,9 +973,21 @@ extension WindowMouseInteractionDriver {
         freeResizeWindowId == window.windowId
     }
 
+    // Dragging a macOS tile by its title restores its floating size, emitting AXResized
+    // even before the first AXMoved. Keep edge presses on the native resize path.
+    private func isCapturedTitleDrag(_ window: Window) -> Bool {
+        guard !config.forceTiling, capturedTabGroup == nil,
+              let start = freeMoveStart, start.window === window, let press = freePressPoint else { return false }
+        let border: CGFloat = 7
+        let titleHeight = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled, .resizable]).height
+        return press.x > start.frame.minX + border && press.x < start.frame.maxX - border &&
+            press.y > start.frame.minY + border && press.y <= start.frame.minY + titleHeight
+    }
+
     func noteFreeWindowResize(_ window: Window, isLeftButtonDown: Bool) {
         let ownsMove = ownsFreeWindowMove(window) || ownsNativeFreeTabGroupMove(window)
-        guard isLeftButtonDown, focus.windowOrNil === window || ownsMove || freeMoveStart?.window === window
+        guard isLeftButtonDown, !isCapturedTitleDrag(window),
+              focus.windowOrNil === window || ownsMove || freeMoveStart?.window === window
         else { return }
         if ownsMove {
             clearPendingWindowDragIntent()

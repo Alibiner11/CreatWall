@@ -5,6 +5,8 @@ open class Window: TreeNode, Hashable {
     let windowId: UInt32
     let app: any AbstractApp
     var lastFloatingSize: CGSize?
+    // Only reused while the live window still occupies the assigned tile.
+    @MainActor var freeSplitFrame: Rect?
     var isFullscreen: Bool = false
     var noOuterGapsInFullscreen: Bool = false
     var layoutReason: LayoutReason = .standard

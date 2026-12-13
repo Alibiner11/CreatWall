@@ -15,7 +15,9 @@ func windowStackSplitContext(
     let matchingParent = targetNode.parentsWithSelf.lazy
         .compactMap { $0.parent as? TilingContainer }
         .first { parent in
-            parent.layout == .tiles && parent.orientation == position.orientation
+            // In the embedded layout the overlay identifies one tile, not its entire branch.
+            parent.layout == .tiles && parent.orientation == position.orientation &&
+                (config.allowsWindowGrouping || parent === targetNode.parent)
         }
     if let insertionParent = matchingParent,
        let anchorNode = targetNode.directChild(in: insertionParent) {

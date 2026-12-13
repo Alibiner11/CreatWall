@@ -134,7 +134,7 @@ private func sameTabGroupReturnDestination(
 }
 
 func windowDropIntentActivePreviewRect(for resolution: WindowDropIntentResolution) -> Rect {
-    resolution.zones.first { $0.zone == resolution.intent.zone }?.frame ?? resolution.targetFrame
+    resolution.selected.frame
 }
 
 @MainActor

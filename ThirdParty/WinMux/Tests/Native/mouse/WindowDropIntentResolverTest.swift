@@ -19,16 +19,37 @@ final class WindowDropIntentResolverTest: XCTestCase {
 
     func testWithoutTabZoneTheEntireOriginalTopBandAcceptsDirectionalDrops() {
         let targets: [(CGPoint, WindowDropZone)] = [
-            (CGPoint(x: 110, y: 115), .left),
+            (CGPoint(x: 110, y: 115), .top),
+            (CGPoint(x: 110, y: 210), .left),
             (CGPoint(x: 200, y: 115), .top),
-            (CGPoint(x: 290, y: 115), .right),
+            (CGPoint(x: 290, y: 115), .top),
+            (CGPoint(x: 290, y: 210), .right),
+            (CGPoint(x: 290, y: 300), .bottom),
             (CGPoint(x: 200, y: 210), .middle),
             (CGPoint(x: 200, y: 300), .bottom),
         ]
         for (point, expectedZone) in targets {
             let resolution = resolve(point: point, includesTabZone: false)
             XCTAssertEqual(resolution?.intent.zone, expectedZone)
-            XCTAssertEqual(resolution?.zones.map(\.zone), [.left, .right, .top, .middle, .bottom])
+            XCTAssertEqual(resolution?.zones.map(\.zone), [.top, .bottom, .left, .right, .middle])
+        }
+    }
+
+    func testEmbeddedPanelHasOnlyFourDirectionsAndSwap() throws {
+        let frame = Rect(topLeftX: -1040, topLeftY: 31, width: 901, height: 605)
+        let resolver = WindowDropIntentResolver(includesTabZone: false)
+        let zones = WindowIntentZoneBuilder.zones(in: frame, includesTabZone: false)
+        XCTAssertEqual(zones.count, 5)
+        for cell in zones {
+            let result = try XCTUnwrap(resolver.resolve(sourceWindowId: 1, targetWindowId: 2,
+                                                        pointer: cell.frame.center, targetFrame: frame))
+            XCTAssertEqual(result.intent.zone, cell.zone)
+            XCTAssertEqual(windowDropIntentActivePreviewRect(for: result), cell.frame)
+            if let position = cell.zone.stackSplitPosition {
+                let (source, remaining) = frame.splitFrames(position: position)
+                XCTAssertEqual(source.area + remaining.area, frame.area)
+                XCTAssertEqual(source.intersection(remaining).area, 0)
+            }
         }
     }
 

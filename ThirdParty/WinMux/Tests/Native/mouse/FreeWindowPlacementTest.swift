@@ -25,6 +25,25 @@ final class FreeWindowPlacementTest: XCTestCase {
                                                 from: [windowInfo(parked.windowId, rect: rect)] + visible))
     }
 
+    func testSystemTilePreviewIsTransparentOnlyDuringDrops() throws {
+        guard let manager = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.WindowManager").first
+        else { throw XCTSkip("WindowManager is not active") }
+        let workspace = focus.workspace
+        let rect = Rect(topLeftX: 400, topLeftY: 150, width: 520, height: 390)
+        let source = TestWindow.new(id: 13305, parent: workspace, rect: rect)
+        let target = TestWindow.new(id: 13306, parent: workspace, rect: rect)
+        var preview = windowInfo(13307, rect: rect)
+        preview[kCGWindowOwnerPID as String] = manager.processIdentifier
+        let frontToBack = [preview, windowInfo(source.windowId, rect: rect), preview, windowInfo(target.windowId, rect: rect)]
+        let hit = try XCTUnwrap(freeWindowPlacementSurface(at: rect.center, in: workspace, excluding: source, from: frontToBack))
+        XCTAssertTrue(hit.window === target)
+        XCTAssertTrue(hit.hasNativeTilingPreview)
+        XCTAssertNil(freeWindowPlacementSurface(at: rect.center, in: workspace, excluding: nil, from: frontToBack))
+        var blocker = preview
+        blocker[kCGWindowOwnerPID as String] = getpid()
+        XCTAssertNil(freeWindowPlacementSurface(at: rect.center, in: workspace, excluding: source, from: [blocker] + frontToBack))
+    }
+
     func testFreeEdgesOnlyPlaceTheSelectedPair() async throws {
         let workspace = focus.workspace
         let anchor = Rect(topLeftX: 90, topLeftY: 110, width: 380, height: 300)
@@ -48,6 +67,65 @@ final class FreeWindowPlacementTest: XCTestCase {
             XCTAssertEqual(otherFrame, untouched)
             XCTAssertTrue(source.parent === workspace)
             XCTAssertTrue(target.parent === workspace.rootTilingContainer)
+        }
+    }
+
+    func testMinimumWindowSizeDoesNotExpandNextSplitOverAdjacentTiles() {
+        let area = Rect(topLeftX: -1200, topLeftY: 32, width: 1200, height: 800)
+        let slot = Rect(topLeftX: -600, topLeftY: 32, width: 600, height: 400)
+        let live = Rect(topLeftX: -600, topLeftY: 32, width: 640, height: 480)
+        XCTAssertEqual(freeSplitBounds(targetFrame: live, assigned: slot, workArea: area), slot)
+        let moved = Rect(topLeftX: -1100, topLeftY: 90, width: 640, height: 480)
+        XCTAssertEqual(freeSplitBounds(targetFrame: moved, assigned: slot, workArea: area), area)
+    }
+
+    func testEmbeddedDirectionalDropsKeepTheLargeTileThenFillFourQuadrants() async throws {
+        let original = config
+        defer { config = original }
+        config = embeddedConfiguration(config)
+        config.forceTiling = false
+        let workspace = focus.workspace
+        let area = workspace.workspaceMonitor.visibleRectPaddedByOuterGaps
+        let initial = Rect(topLeftX: 147, topLeftY: 180, width: 461, height: 317)
+        func drop(_ source: TestWindow, onto target: TestWindow, _ edge: WindowDropZone) async throws {
+            let live = try await target.getAxRect()
+            let bounds = try XCTUnwrap(live)
+            let zone = try XCTUnwrap(WindowIntentZoneBuilder.zones(in: bounds, includesTabZone: false)
+                .first { $0.zone == edge })
+            let resolution = try XCTUnwrap(WindowDropIntentResolver(includesTabZone: false)
+                .resolve(sourceWindowId: source.windowId, targetWindowId: target.windowId,
+                         pointer: zone.frame.center, targetFrame: bounds))
+            let destination = try XCTUnwrap(destinationFromWindowDropIntent(
+                resolution, sourceWindow: source, targetWindow: target, mouseLocation: zone.frame.center,
+                subject: .window, detachOrigin: .window, usesFreePlacement: true, freeSwapAnchor: initial))
+            guard case .stackSplit(let id, let position) = destination.kind else { return XCTFail("Expected split") }
+            XCTAssertEqual(id, target.windowId)
+            XCTAssertEqual(destination.dropIntentOverlay?.activeZone, edge)
+            XCTAssertTrue(applyFreeWindowPlacement(source: source, target: target, sourceAnchor: nil,
+                                                   targetFrame: bounds, position: position))
+        }
+        let cases: [(WindowDropZone, WindowDropZone)] = [(.left, .top), (.right, .bottom), (.top, .left), (.bottom, .right)]
+        for (index, pair) in cases.enumerated() {
+            let id = UInt32(13360 + index * 4)
+            let large = TestWindow.new(id: id, parent: workspace, rect: initial)
+            let target = TestWindow.new(id: id + 1, parent: workspace, rect: initial)
+            let third = TestWindow.new(id: id + 2, parent: workspace, rect: initial)
+            let fourth = TestWindow.new(id: id + 3, parent: workspace, rect: initial)
+            try await drop(large, onto: target, pair.0)
+            try await drop(third, onto: target, pair.1)
+            let (kept, other) = area.splitFrames(position: try XCTUnwrap(pair.0.stackSplitPosition))
+            let direction = try XCTUnwrap(pair.1.stackSplitPosition)
+            let (small, rest) = other.splitFrames(position: direction)
+            let before = try await large.getAxRect()
+            XCTAssertEqual(before, kept)
+            XCTAssertEqual(large.frameWriteCount, 1)
+            try await drop(fourth, onto: large, pair.1)
+            let frames = [try await large.getAxRect(), try await fourth.getAxRect(),
+                          try await third.getAxRect(), try await target.getAxRect()]
+            let (last, first) = kept.splitFrames(position: direction)
+            XCTAssertEqual(frames, [first, last, small, rest])
+            XCTAssertEqual(third.frameWriteCount, 1)
+            XCTAssertEqual(target.frameWriteCount, 2)
         }
     }
 
@@ -178,6 +256,156 @@ final class FreeWindowPlacementTest: XCTestCase {
         XCTAssertEqual(source.nativeFrame, Rect(topLeftX: targetFrame.minX, topLeftY: targetFrame.minY + resolvedWindowTabBarHeight(),
                                                 width: targetFrame.width, height: targetFrame.height - resolvedWindowTabBarHeight()))
         XCTAssertEqual(other.nativeFrame, otherFrame)
+    }
+
+    func testCapturedTitleDragStartsWithoutMovedNotificationAndRespectsModifier() async throws {
+        let workspace = try prepareNativePlacement()
+        let original = config
+        defer { config = original; resetNativePlacement() }
+        config = embeddedConfiguration(config)
+        config.windowDragLayoutTrigger = .option
+        let origin = Rect(topLeftX: 110, topLeftY: 140, width: 310, height: 240)
+        let targetFrame = Rect(topLeftX: 560, topLeftY: 145, width: 410, height: 340)
+        let source = NativePlacementWindow(parent: workspace, frame: origin, titled: true)
+        let target = NativePlacementWindow(parent: workspace, frame: targetFrame, titled: true)
+        defer { source.closeNative(); target.closeNative() }
+        let driver = WindowMouseInteractionDriver.shared
+        try await settleNativeWindows()
+        driver.captureFreeMoveStart(at: CGPoint(x: origin.center.x, y: origin.minY + 14))
+        let point = CGPoint(x: targetFrame.center.x, y: targetFrame.minY + 60)
+        MousePointerTracker.shared.note(point: point)
+        XCTAssertTrue(driver.trackCapturedFreeWindowDrag(modifiers: .maskAlternate, isLeftButtonDown: true))
+        XCTAssertNil(driver.moveSession)
+        source.setAxFrame(CGPoint(x: point.x - origin.width / 2, y: point.y - 14), origin.size)
+        try await settleNativeWindows()
+        XCTAssertFalse(driver.trackCapturedFreeWindowDrag(modifiers: [], isLeftButtonDown: true))
+        XCTAssertTrue(driver.trackCapturedFreeWindowDrag(modifiers: .maskAlternate, isLeftButtonDown: true))
+        driver.renderMoveFrame(force: true, mouseLocation: point, modifiers: .maskAlternate)
+        XCTAssertTrue(WindowDropIntentOverlayPanelController.shared.isVisible)
+        XCTAssertEqual(debugPendingWindowDragIntentSummary()?.kind, .stackSplit(targetWindowId: target.windowId, position: .above))
+        driver.noteNativeTilingPreview()
+        XCTAssertTrue(driver.needsNativeTileHandoff)
+        func filtered(_ type: CGEventType, _ location: CGPoint, _ flags: CGEventFlags) throws -> CGEventFlags {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: location, mouseButton: .left))
+            event.flags = flags
+            driver.filterOptionDrag(event)
+            return event.flags
+        }
+        XCTAssertEqual(try filtered(.leftMouseDown, point, .maskAlternate), .maskAlternate)
+        XCTAssertEqual(try filtered(.leftMouseUp, point, .maskAlternate), .maskAlternate)
+        XCTAssertEqual(try filtered(.leftMouseDragged, origin.center, .maskAlternate), .maskAlternate)
+        XCTAssertEqual(try filtered(.leftMouseDragged, point, [.maskAlternate, .maskShift]), [.maskAlternate, .maskShift])
+        XCTAssertEqual(try filtered(.leftMouseDragged, point, .maskAlternate), [])
+        driver.noteNativeTilingPreview()
+        XCTAssertFalse(driver.needsNativeTileHandoff)
+        XCTAssertEqual(try filtered(.leftMouseDragged, origin.center, .maskAlternate), .maskAlternate)
+        XCTAssertTrue(driver.needsNativeTileHandoff)
+        driver.renderMoveFrame(force: true, mouseLocation: point, modifiers: [])
+        XCTAssertNil(debugPendingWindowDragIntentSummary())
+        XCTAssertEqual(try filtered(.leftMouseDragged, point, .maskAlternate), .maskAlternate)
+        XCTAssertTrue(driver.needsNativeTileHandoff)
+        try await resetManipulatedWithMouseIfPossible(releasePoint: point, releaseModifiers: [])
+        XCTAssertFalse(driver.needsNativeTileHandoff)
+        XCTAssertEqual(target.nativeFrame, targetFrame)
+        XCTAssertFalse(WindowDropIntentOverlayPanelController.shared.isVisible)
+    }
+
+    func testOptionFilterRespectsFrontmostBlockerAcrossTheSameTarget() async throws {
+        let workspace = try prepareNativePlacement()
+        let original = config
+        defer { config = original; resetNativePlacement() }
+        config = embeddedConfiguration(config)
+        config.windowDragLayoutTrigger = .option
+        let origin = Rect(topLeftX: 110, topLeftY: 140, width: 310, height: 240)
+        let frame = Rect(topLeftX: 550, topLeftY: 145, width: 420, height: 340)
+        let source = NativePlacementWindow(parent: workspace, frame: origin, titled: true)
+        let target = NativePlacementWindow(parent: workspace, frame: frame)
+        defer { source.closeNative(); target.closeNative() }
+        let driver = WindowMouseInteractionDriver.shared
+        try await settleNativeWindows()
+        driver.captureFreeMoveStart(at: CGPoint(x: origin.center.x, y: origin.minY + 15))
+        let left = try zonePoint(.left, in: frame)
+        let right = try zonePoint(.right, in: frame)
+        MousePointerTracker.shared.note(point: left)
+        XCTAssertTrue(driver.startFreeWindowMove(source, fallbackAnchor: origin, isLeftButtonDown: true))
+        DisplayRefreshDriver.shared.remove(owner: driver)
+        func flags(at point: CGPoint) throws -> CGEventFlags {
+            let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDragged,
+                                              mouseCursorPosition: point, mouseButton: .left))
+            event.flags = .maskAlternate
+            driver.filterOptionDrag(event)
+            return event.flags
+        }
+        driver.renderMoveFrame(force: true, mouseLocation: left, modifiers: .maskAlternate)
+        XCTAssertEqual(try flags(at: right), [])
+        let blocker = NativePlacementGeometry(frame: frame.stackSplitPlacementRect(position: .right), titled: false)
+        defer { blocker.window.close() }
+        try await settleNativeWindows()
+        driver.renderMoveFrame(force: true, mouseLocation: left, modifiers: .maskAlternate)
+        XCTAssertNil(freeWindowPlacementSurface(at: right, in: workspace, excluding: source))
+        XCTAssertEqual(try flags(at: left), [])
+        XCTAssertEqual(try flags(at: right), .maskAlternate)
+        blocker.window.orderOut(nil)
+        try await settleNativeWindows()
+        driver.renderMoveFrame(force: true, mouseLocation: left, modifiers: .maskAlternate)
+        XCTAssertEqual(try flags(at: right), [])
+        driver.stop()
+        XCTAssertEqual(try flags(at: left), .maskAlternate)
+    }
+
+    func testLateDragNotificationCannotClearAReleasingDrop() async throws {
+        let workspace = try prepareNativePlacement()
+        defer { resetNativePlacement() }
+        let origin = Rect(topLeftX: 110, topLeftY: 140, width: 310, height: 240)
+        let frame = Rect(topLeftX: 550, topLeftY: 145, width: 420, height: 340)
+        let source = NativePlacementWindow(parent: workspace, frame: origin, titled: true)
+        let target = NativePlacementWindow(parent: workspace, frame: frame)
+        defer { source.closeNative(); target.closeNative() }
+        try await settleNativeWindows()
+        let driver = WindowMouseInteractionDriver.shared
+        driver.captureFreeMoveStart(at: CGPoint(x: origin.center.x, y: origin.minY + 15))
+        XCTAssertTrue(driver.startFreeWindowMove(source, fallbackAnchor: origin, isLeftButtonDown: true))
+        DisplayRefreshDriver.shared.remove(owner: driver)
+        source.beforeNextFrameRead = {
+            XCTAssertTrue(driver.isResettingMouseInteraction)
+            XCTAssertNotNil(debugPendingWindowDragIntentSummary())
+            refreshPendingWindowDragIntentFromGlobalMouseDrag()
+            XCTAssertNotNil(debugPendingWindowDragIntentSummary())
+        }
+        try await resetManipulatedWithMouseIfPossible(releasePoint: frame.center, releaseModifiers: .maskAlternate)
+        XCTAssertEqual(target.nativeFrame, origin)
+        XCTAssertEqual(source.nativeFrame, frame)
+        XCTAssertNil(driver.moveSession)
+    }
+
+    func testTitleDragSurvivesNativeUntileResizeBeforeAndDuringMove() async throws {
+        let workspace = try prepareNativePlacement()
+        let original = config
+        defer { config = original; resetNativePlacement() }
+        config = embeddedConfiguration(config)
+        config.windowDragLayoutTrigger = .option
+        let origin = Rect(topLeftX: 110, topLeftY: 140, width: 410, height: 340)
+        let targetFrame = Rect(topLeftX: 560, topLeftY: 145, width: 410, height: 340)
+        let source = NativePlacementWindow(parent: workspace, frame: origin, titled: true)
+        let target = NativePlacementWindow(parent: workspace, frame: targetFrame, titled: true)
+        defer { source.closeNative(); target.closeNative() }
+        let driver = WindowMouseInteractionDriver.shared
+        try await settleNativeWindows()
+        driver.captureFreeMoveStart(at: CGPoint(x: origin.center.x, y: origin.minY + 15))
+        let point = targetFrame.center
+        MousePointerTracker.shared.note(point: point)
+        source.setAxFrame(CGPoint(x: point.x - 155, y: point.y - 15), CGSize(width: 310, height: 240))
+        try await settleNativeWindows()
+        try await handleResizedEvent(windowId: source.windowId, notif: kAXResizedNotification as String, isLeftButtonDown: true)
+        XCTAssertFalse(driver.isResizingFreeWindow(source))
+        XCTAssertTrue(driver.trackCapturedFreeWindowDrag(modifiers: .maskAlternate, isLeftButtonDown: true))
+        try await handleResizedEvent(windowId: source.windowId, notif: kAXResizedNotification as String, isLeftButtonDown: true)
+        XCTAssertTrue(driver.ownsFreeWindowMove(source))
+        driver.renderMoveFrame(force: true, mouseLocation: point, modifiers: .maskAlternate)
+        XCTAssertTrue(WindowDropIntentOverlayPanelController.shared.isVisible)
+        try await resetManipulatedWithMouseIfPossible(releasePoint: point, releaseModifiers: .maskAlternate)
+        XCTAssertEqual(source.nativeFrame, targetFrame)
+        XCTAssertEqual(target.nativeFrame, origin)
     }
 
     func testFreePlacementStartsFromInsideNativeTitleBar() async throws {

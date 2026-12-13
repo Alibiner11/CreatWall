@@ -43,6 +43,9 @@ func updatePendingWindowDragIntent(
         }
         return false
     }
+    if usesFreePlacement && destination.hasNativeTilingPreview {
+        WindowMouseInteractionDriver.shared.noteNativeTilingPreview()
+    }
     updateSidebarDragFeedback(sourceWindow: sourceWindow, subject: subject, destination: destination)
     if showsTabStripProxy || getCurrentMouseDragStartedInSidebar() {
         showWorkspaceSidebarDragCursorPreview(sourceWindow: sourceWindow, subject: subject, point: mouseLocation)
@@ -59,6 +62,8 @@ func updatePendingWindowDragIntent(
 
 @MainActor
 func refreshPendingWindowDragIntentFromGlobalMouseDrag() {
+    // A queued drag event can arrive after mouse-up froze the final target and before AX returns.
+    guard !WindowMouseInteractionDriver.shared.isResettingMouseInteraction else { return }
     WorkspaceSidebarPanel.refreshAll()
     guard isLeftMouseButtonDown, getCurrentMouseManipulationKind() == .move else {
         clearPendingWindowDragIntent()

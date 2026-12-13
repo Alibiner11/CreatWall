@@ -10,7 +10,18 @@ enum WindowIntentZoneBuilder {
     static func zones(in frame: Rect, includesTabZone: Bool = true) -> [WindowIntentZone] {
         guard frame.width > 0, frame.height > 0 else { return [] }
 
-        let tabHeight = includesTabZone ? min(max(frame.height * 0.18, 32), frame.height / 3) : 0
+        if !includesTabZone {
+            let w = frame.width / 3
+            let h = frame.height / 3
+            return [
+                WindowIntentZone(zone: .top, frame: Rect(topLeftX: frame.minX, topLeftY: frame.minY, width: frame.width, height: h)),
+                WindowIntentZone(zone: .bottom, frame: Rect(topLeftX: frame.minX, topLeftY: frame.maxY - h, width: frame.width, height: h)),
+                WindowIntentZone(zone: .left, frame: Rect(topLeftX: frame.minX, topLeftY: frame.minY + h, width: w, height: h)),
+                WindowIntentZone(zone: .right, frame: Rect(topLeftX: frame.maxX - w, topLeftY: frame.minY + h, width: w, height: h)),
+                WindowIntentZone(zone: .middle, frame: Rect(topLeftX: frame.minX + w, topLeftY: frame.minY + h, width: w, height: h)),
+            ]
+        }
+        let tabHeight = min(max(frame.height * 0.18, 32), frame.height / 3)
         let body = Rect(
             topLeftX: frame.minX,
             topLeftY: frame.minY + tabHeight,

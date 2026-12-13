@@ -10,16 +10,24 @@ extension Rect {
     }
 
     func stackSplitPlacementRect(position: WindowStackSplitPosition) -> Rect {
-        switch position {
-            case .left:
-                Rect(topLeftX: topLeftX, topLeftY: topLeftY, width: width / 2, height: height)
-            case .right:
-                Rect(topLeftX: topLeftX + width / 2, topLeftY: topLeftY, width: width / 2, height: height)
-            case .above:
-                Rect(topLeftX: topLeftX, topLeftY: topLeftY, width: width, height: height / 2)
-            case .below:
-                Rect(topLeftX: topLeftX, topLeftY: topLeftY + height / 2, width: width, height: height / 2)
+        splitFrames(position: position).source
+    }
+
+    func splitFrames(position: WindowStackSplitPosition) -> (source: Rect, remaining: Rect) {
+        // Use one cut for both windows, including on odd-sized and offset displays.
+        let horizontal = position.orientation == .h
+        let length = horizontal ? width : height
+        let cut = (length / 2).rounded(.down)
+        let first: Rect
+        let second: Rect
+        if horizontal {
+            first = Rect(topLeftX: minX, topLeftY: minY, width: cut, height: height)
+            second = Rect(topLeftX: minX + cut, topLeftY: minY, width: width - cut, height: height)
+        } else {
+            first = Rect(topLeftX: minX, topLeftY: minY, width: width, height: cut)
+            second = Rect(topLeftX: minX, topLeftY: minY + cut, width: width, height: height - cut)
         }
+        return position.isPositive ? (second, first) : (first, second)
     }
 
     private func stackSplitInsetPreviewRect(_ rawRect: Rect, position: WindowStackSplitPosition) -> Rect {

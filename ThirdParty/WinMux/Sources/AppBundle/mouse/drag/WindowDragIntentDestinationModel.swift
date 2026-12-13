@@ -8,6 +8,7 @@ struct WindowDragIntentDestination {
     var previewGeometry: WindowTabDropPreviewGeometry
     var isGroup: Bool
     var dropIntentOverlay: WindowDropIntentOverlayModel?
+    var hasNativeTilingPreview = false
 
     init(
         kind: WindowDragIntentKind,

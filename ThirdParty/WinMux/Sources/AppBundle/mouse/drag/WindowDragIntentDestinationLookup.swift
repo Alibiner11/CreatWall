@@ -22,8 +22,10 @@ func currentWindowDragIntentDestination(
     let sourceWorkspace = sourceNode.nodeWorkspace
     let allowsLayout = config.windowDragLayoutTrigger.allowsLayout(with: modifiers)
     if usesFreePlacement {
-        guard allowsLayout,
-              let target = freeWindowPlacementSurface(at: mouseLocation, in: targetWorkspace, excluding: sourceWindow),
+        guard allowsLayout else { return nil }
+        let windows = visiblePlacementWindows()
+        WindowMouseInteractionDriver.shared.updateOptionDragTargets(sourceId: sourceWindow.windowId, windows: windows)
+        guard let target = freeWindowPlacementSurface(at: mouseLocation, in: targetWorkspace, excluding: sourceWindow, from: windows),
               let resolution = WindowDropIntentResolver(includesTabZone: config.allowsWindowGrouping).resolve(
                 sourceWindowId: sourceWindow.windowId,
                 targetWindowId: target.window.windowId,
@@ -31,10 +33,12 @@ func currentWindowDragIntentDestination(
                 targetFrame: target.frame,
               )
         else { return nil }
-        return destinationFromWindowDropIntent(
+        var destination = destinationFromWindowDropIntent(
             resolution, sourceWindow: sourceWindow, targetWindow: target.window, mouseLocation: mouseLocation,
             subject: subject, detachOrigin: detachOrigin, usesFreePlacement: true, freeSwapAnchor: freeSwapAnchor
         )
+        destination?.hasNativeTilingPreview = target.hasNativeTilingPreview
+        return destination
     }
     if allowsLayout, let surfaceDestination = currentWindowSurfaceDestination(
         sourceWindow: sourceWindow,
